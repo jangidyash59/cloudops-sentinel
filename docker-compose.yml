@@ -1,0 +1,50 @@
+# Production compose file used on the EC2 instance (values come from .env, written by install.sh).
+services:
+  app:
+    build: ./app
+    image: cloudops-sentinel-app:latest
+    container_name: sentinel-app
+    restart: unless-stopped      # Docker-level self-healing for crashes
+    init: true                   # reap child processes (chaos CPU burners)
+    ports:
+      - "80:8000"
+    environment:
+      APP_VERSION: ${APP_VERSION:-dev}
+      ENABLE_CHAOS: ${ENABLE_CHAOS:-false}
+      DATA_DIR: /data
+      INCIDENT_LOG: /incidents/incidents.jsonl
+    volumes:
+      - ./data:/data
+      - /var/log/cloudops-sentinel:/incidents:ro
+    mem_limit: 768m
+    logging:
+      driver: awslogs            # container stdout -> CloudWatch Logs
+      options:
+        awslogs-region: ${AWS_REGION}
+        awslogs-group: ${APP_LOG_GROUP}
+        awslogs-stream: sentinel-app
+        mode: non-blocking
+        max-buffer-size: 4m
+
+  grafana:
+    image: grafana/grafana-oss:11.2.0
+    container_name: sentinel-grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      AWS_REGION: ${AWS_REGION}
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/cloudops-sentinel.json
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ${GRAFANA_DASHBOARDS_DIR}:/var/lib/grafana/dashboards:ro
+    mem_limit: 384m
+
+volumes:
+  grafana-data:

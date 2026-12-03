@@ -1,0 +1,9 @@
+.venv/
+.local/
+dist/
+data/
+.env
+VERSION
+__pycache__/
+.pytest_cache/
+*.pyc

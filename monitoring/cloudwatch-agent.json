@@ -1,0 +1,68 @@
+{
+  "agent": {
+    "metrics_collection_interval": 60,
+    "run_as_user": "root",
+    "logfile": "/opt/aws/amazon-cloudwatch-agent/logs/amazon-cloudwatch-agent.log"
+  },
+  "metrics": {
+    "namespace": "CWAgent",
+    "append_dimensions": {
+      "InstanceId": "${aws:InstanceId}"
+    },
+    "aggregation_dimensions": [["InstanceId"]],
+    "metrics_collected": {
+      "mem": {
+        "measurement": ["mem_used_percent", "mem_available_percent"]
+      },
+      "disk": {
+        "resources": ["/"],
+        "measurement": ["used_percent", "inodes_free"],
+        "drop_device": true
+      },
+      "swap": {
+        "measurement": ["swap_used_percent"]
+      },
+      "cpu": {
+        "totalcpu": true,
+        "measurement": ["cpu_usage_iowait", "cpu_usage_steal"]
+      },
+      "processes": {
+        "measurement": ["running", "blocked", "zombies"]
+      }
+    }
+  },
+  "logs": {
+    "logs_collected": {
+      "files": {
+        "collect_list": [
+          {
+            "file_path": "/var/log/cloudops-sentinel/health-check.log",
+            "log_group_name": "__LOG_PREFIX__/health-check",
+            "log_stream_name": "{instance_id}",
+            "timestamp_format": "%Y-%m-%dT%H:%M:%SZ"
+          },
+          {
+            "file_path": "/var/log/cloudops-sentinel/incidents.jsonl",
+            "log_group_name": "__LOG_PREFIX__/incidents",
+            "log_stream_name": "{instance_id}"
+          },
+          {
+            "file_path": "/var/log/cloudops-sentinel/backup.log",
+            "log_group_name": "__LOG_PREFIX__/backup",
+            "log_stream_name": "{instance_id}"
+          },
+          {
+            "file_path": "/var/log/syslog",
+            "log_group_name": "__LOG_PREFIX__/system",
+            "log_stream_name": "{instance_id}-syslog"
+          },
+          {
+            "file_path": "/var/log/cloudops-sentinel-bootstrap.log",
+            "log_group_name": "__LOG_PREFIX__/bootstrap",
+            "log_stream_name": "{instance_id}"
+          }
+        ]
+      }
+    }
+  }
+}

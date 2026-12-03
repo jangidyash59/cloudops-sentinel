@@ -1,0 +1,16 @@
+# Local development: app only, chaos enabled, plain Docker logging.
+#   docker compose -f docker-compose.local.yml up --build
+services:
+  app:
+    build: ./app
+    ports:
+      - "8000:8000"
+    environment:
+      ENABLE_CHAOS: "true"
+      DATA_DIR: /data
+      INCIDENT_LOG: /incidents/incidents.jsonl
+    volumes:
+      - ./.local/data:/data
+      - ./.local/logs:/incidents:ro
+    restart: unless-stopped
+    init: true

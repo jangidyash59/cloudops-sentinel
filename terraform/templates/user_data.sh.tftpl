@@ -1,0 +1,44 @@
+#!/bin/bash
+# CloudOps Sentinel bootstrap (rendered by Terraform). Installs the host toolchain,
+# writes the runtime config, pulls the release bundle from S3 and runs scripts/install.sh.
+set -euxo pipefail
+exec > >(tee -a /var/log/cloudops-sentinel-bootstrap.log) 2>&1
+
+export DEBIAN_FRONTEND=noninteractive
+SENTINEL_HOME=/opt/cloudops-sentinel
+
+apt-get update -y
+apt-get install -y docker.io docker-compose-v2 unzip curl jq python3 cron logrotate
+systemctl enable --now docker cron
+
+# AWS CLI v2 (snap) - symlinked so cron jobs find it without /snap/bin on PATH.
+snap install aws-cli --classic
+ln -sf /snap/bin/aws /usr/local/bin/aws
+
+# CloudWatch agent
+curl -fsSL -o /tmp/amazon-cloudwatch-agent.deb \
+  https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb
+dpkg -i -E /tmp/amazon-cloudwatch-agent.deb
+
+TOKEN=$(curl -fsS -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+INSTANCE_ID=$(curl -fsS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id)
+
+mkdir -p "$SENTINEL_HOME" /var/log/cloudops-sentinel /var/lib/cloudops-sentinel
+cat > "$SENTINEL_HOME/sentinel.env" <<ENV
+AWS_REGION=${aws_region}
+AWS_DEFAULT_REGION=${aws_region}
+PROJECT_NAME=${project_name}
+ENVIRONMENT=${environment}
+INSTANCE_ID=$INSTANCE_ID
+S3_BUCKET=${s3_bucket}
+RELEASE_KEY=${release_key}
+LOG_GROUP_PREFIX=${log_group_prefix}
+METRIC_NAMESPACE=${metric_namespace}
+GRAFANA_PASSWORD_PARAM=${grafana_param}
+ENABLE_CHAOS=${enable_chaos}
+ENV
+chmod 640 "$SENTINEL_HOME/sentinel.env"
+
+aws s3 cp "s3://${s3_bucket}/${release_key}" /tmp/release.zip --only-show-errors
+unzip -oq /tmp/release.zip -d "$SENTINEL_HOME"
+bash "$SENTINEL_HOME/scripts/install.sh"
