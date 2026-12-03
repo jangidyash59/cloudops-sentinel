@@ -21,7 +21,10 @@ chown -R 10001:10001 "$SENTINEL_HOME/data"   # app container runs as UID 10001
 chmod +x "$SENTINEL_HOME"/scripts/*.sh "$SENTINEL_HOME"/scripts/*.py
 
 echo "==> CloudWatch agent"
-sed "s|__LOG_PREFIX__|$LOG_GROUP_PREFIX|g" monitoring/cloudwatch-agent.json > "$CWA_CONFIG"
+# Free Tier: the slim agent config only sends the 3 metrics the alarms need (10 custom metrics are free).
+CWA_SRC=monitoring/cloudwatch-agent.json
+[[ "${FREE_TIER:-false}" == "true" ]] && CWA_SRC=monitoring/cloudwatch-agent.free.json
+sed "s|__LOG_PREFIX__|$LOG_GROUP_PREFIX|g" "$CWA_SRC" > "$CWA_CONFIG"
 /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
   -a fetch-config -m ec2 -s -c "file:$CWA_CONFIG"
 
@@ -43,6 +46,9 @@ APP_VERSION=$(cat "$SENTINEL_HOME/VERSION" 2>/dev/null || echo dev)
 ENABLE_CHAOS=$ENABLE_CHAOS
 GRAFANA_ADMIN_PASSWORD=$GRAFANA_ADMIN_PASSWORD
 GRAFANA_DASHBOARDS_DIR=$DASH_DIR
+FREE_TIER=${FREE_TIER:-false}
+APP_MEM_LIMIT=$([[ "${FREE_TIER:-false}" == "true" ]] && echo 384m || echo 768m)
+GRAFANA_MEM_LIMIT=$([[ "${FREE_TIER:-false}" == "true" ]] && echo 320m || echo 384m)
 ENV
 umask 022
 

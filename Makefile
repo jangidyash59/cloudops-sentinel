@@ -3,7 +3,7 @@ VENV  := .venv
 PY    := $(VENV)/bin/python
 TF    := terraform -chdir=terraform
 
-.PHONY: help venv test lint run-local demo-local tf-init tf-plan tf-apply tf-destroy deploy fmt clean
+.PHONY: help venv test lint run-local demo-local tf-init tf-test tf-plan tf-apply tf-destroy deploy fmt clean
 
 help:          ## Show targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -21,6 +21,7 @@ lint:          ## Shell syntax + shellcheck (if installed) + JSON validation
 	@for f in scripts/*.sh; do bash -n $$f || exit 1; done
 	@command -v shellcheck >/dev/null && shellcheck -S warning scripts/*.sh || echo "shellcheck not installed - skipped"
 	@python3 -m json.tool monitoring/cloudwatch-agent.json >/dev/null
+	@python3 -m json.tool monitoring/cloudwatch-agent.free.json >/dev/null
 	@python3 -m json.tool monitoring/grafana/dashboards/cloudops-sentinel.json >/dev/null
 	@python3 -m py_compile scripts/incident.py app/main.py
 	@echo "lint ok"
@@ -38,6 +39,9 @@ fmt:           ## terraform fmt
 
 tf-init:       ## terraform init
 	$(TF) init
+
+tf-test:       ## terraform test with a mocked AWS provider (free, no credentials)
+	$(TF) test
 
 tf-plan:       ## terraform plan
 	$(TF) plan -out tfplan

@@ -16,7 +16,7 @@ services:
     volumes:
       - ./data:/data
       - /var/log/cloudops-sentinel:/incidents:ro
-    mem_limit: 768m
+    mem_limit: ${APP_MEM_LIMIT:-768m}
     logging:
       driver: awslogs            # container stdout -> CloudWatch Logs
       options:
@@ -44,7 +44,7 @@ services:
       - grafana-data:/var/lib/grafana
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ${GRAFANA_DASHBOARDS_DIR}:/var/lib/grafana/dashboards:ro
-    mem_limit: 384m
+    mem_limit: ${GRAFANA_MEM_LIMIT:-384m}
 
 volumes:
   grafana-data:
