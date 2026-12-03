@@ -37,7 +37,7 @@ case "$scenario" in
   latency) post "/chaos/latency?ms=${arg:-3000}" ;;
   errors)  n="${arg:-20}"; for _ in $(seq 1 "$n"); do curl -s -o /dev/null -X POST "$BASE_URL/chaos/error"; done; echo "sent $n failing requests" ;;
   cpu)     post "/chaos/cpu?seconds=${arg:-600}" ;;
-  memory)  post "/chaos/memory?mb=${arg:-512}" ;;
+  memory)  post "/chaos/memory?mb=${arg:-256}" ;;
   disk)
     target="${arg:-90}"
     mkdir -p "$CHAOS_DIR"

@@ -43,7 +43,9 @@ resource "aws_cloudwatch_log_metric_filter" "app_errors" {
   }
 }
 
+# Free Tier allows 10 custom metrics: these two "nice to have" counters are dropped there.
 resource "aws_cloudwatch_log_metric_filter" "http_5xx" {
+  count          = var.free_tier ? 0 : 1
   name           = "${local.name}-http-5xx"
   log_group_name = aws_cloudwatch_log_group.app.name
   pattern        = "{ $.status_code >= 500 }"
@@ -57,6 +59,7 @@ resource "aws_cloudwatch_log_metric_filter" "http_5xx" {
 }
 
 resource "aws_cloudwatch_log_metric_filter" "incidents_opened" {
+  count          = var.free_tier ? 0 : 1
   name           = "${local.name}-incidents-opened"
   log_group_name = aws_cloudwatch_log_group.host["incidents"].name
   pattern        = "{ $.event = \"opened\" }"
@@ -249,7 +252,9 @@ resource "aws_cloudwatch_metric_alarm" "backup_failed" {
 }
 
 # Single "is the service up?" signal for paging: app down OR host-level failure.
+# Composite alarms are billed ($0.50/month) and not in the Free Tier, so free_tier skips it.
 resource "aws_cloudwatch_composite_alarm" "service_down" {
+  count             = var.free_tier ? 0 : 1
   alarm_name        = "${local.name}-SERVICE-DOWN"
   alarm_description = "Customer-facing outage: application unhealthy or instance failing status checks."
   alarm_rule = join(" OR ", [
@@ -272,8 +277,7 @@ resource "aws_cloudwatch_dashboard" "main" {
         type = "alarm", x = 0, y = 0, width = 24, height = 3
         properties = {
           title = "Alarm status"
-          alarms = [
-            aws_cloudwatch_composite_alarm.service_down.arn,
+          alarms = concat(aws_cloudwatch_composite_alarm.service_down[*].arn, [
             aws_cloudwatch_metric_alarm.app_unhealthy.arn,
             aws_cloudwatch_metric_alarm.app_latency.arn,
             aws_cloudwatch_metric_alarm.app_errors.arn,
@@ -283,7 +287,7 @@ resource "aws_cloudwatch_dashboard" "main" {
             aws_cloudwatch_metric_alarm.system_status.arn,
             aws_cloudwatch_metric_alarm.instance_status.arn,
             aws_cloudwatch_metric_alarm.backup_failed.arn,
-          ]
+          ])
         }
       },
       {

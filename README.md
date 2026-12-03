@@ -7,7 +7,7 @@ The application is kept simple on purpose. The point of the project is running A
 | Category | Technology | Used for |
 |---|---|---|
 | Cloud | AWS | Everything below |
-| Compute | EC2 (Ubuntu 24.04, t3.small) | Hosts the app, Grafana and the CloudWatch agent |
+| Compute | EC2 (Ubuntu 24.04, t3.micro on the Free Tier, t3.small for the full set) | Hosts the app, Grafana and the CloudWatch agent |
 | Storage | S3 | Release bundles, daily backups, incident reports |
 | Networking | VPC, subnet, IGW, Security Groups, VPC Flow Logs | Network isolation, least-privilege ingress |
 | Backend | Python, FastAPI | Demo app with deep health checks and failure injection |
@@ -242,18 +242,40 @@ With Docker: `docker compose -f docker-compose.local.yml up --build`.
 - VPC Flow Logs (rejected traffic) help troubleshoot security groups and NACLs.
 - Set `enable_chaos = false` for anything that is not a demo.
 
-## Cost (ap-south-1, approximate, running 24/7)
+## Cost: run it for $0
 
-| Item | ~USD/month |
-|---|---|
-| t3.small on-demand | 15 |
-| 20 GB gp3 | 2 |
-| Public IPv4 (EIP) | 3.6 |
-| Detailed monitoring + custom metrics + 11 alarms | 5–7 |
-| CloudWatch Logs, S3, SNS | < 2 |
-| **Total** | **~27–30** |
+`free_tier = true` (the default) keeps every resource inside the AWS Free Tier / Always Free limits:
 
-Run `terraform destroy` when you are not demoing. Setting `detailed_monitoring = false` saves about $2.
+| Resource | Free setting | Free allowance it fits in |
+|---|---|---|
+| EC2 | `t3.micro`, basic 5-minute monitoring, 1 GiB swap | Free Tier eligible instance type |
+| EBS | 20 GB gp3 | 30 GB |
+| CloudWatch alarms | 10 metric alarms, no composite alarm | 10 alarms |
+| Custom metrics | exactly 10 (slim agent config, 2 log filters dropped, no `BackupSizeBytes`) | 10 metrics |
+| CloudWatch Logs | 14-day retention, no VPC flow logs | 5 GB ingestion |
+| Dashboards | 1 CloudWatch dashboard; Grafana auto-refresh off | 3 dashboards |
+| S3, SNS email, SSM Parameter Store (standard) | small backups, a few emails | 5 GB / 1,000 emails / free |
+| AWS Budgets | $1 alert to `alert_email` (set `monthly_budget_usd = 0` to skip) | first 2 budgets free |
+
+Two charges are covered by Free Tier credits rather than an always-free allowance: the **public IPv4 address**
+and Grafana's CloudWatch queries (`GetMetricData` is never free, so open the Grafana dashboard only while demoing).
+
+To be sure you pay nothing, run it in one of these and destroy it when you are done:
+
+1. **AWS Builder Center / Skill Builder sandbox:** a temporary AWS account from an eligible workshop or Builder Lab.
+   No credit card. It is deleted automatically after the session (8 hours for Builder Center sandboxes).
+   Copy the sandbox's temporary CLI credentials into your terminal, set `aws_region` to a region the sandbox allows
+   and `monthly_budget_usd = 0` (sandboxes usually block the Budgets API).
+2. **A new AWS account on the Free plan:** usage is paid from the sign-up credits and the account cannot be charged
+   unless you upgrade to a paid plan.
+
+```bash
+make tf-init && make tf-plan && make tf-apply   # ~5 minutes; then demo
+make tf-destroy                                  # always finish with this
+```
+
+`free_tier = false` turns on the full set (composite alarm, detailed monitoring, flow logs, all metrics, t3.small):
+about $1/day.
 
 ## From demo to production
 

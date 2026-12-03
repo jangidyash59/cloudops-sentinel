@@ -72,7 +72,7 @@ docker compose logs --tail 100 app        # (also in CloudWatch Logs: /<project>
 1. `free -m`, `docker stats --no-stream`, `ps aux --sort=-%mem | head`.
 2. The app container is capped at 768 MB. If it is the one growing, `health_check.sh` restarts it after 5 high checks (look for a `memory_pressure` incident).
 3. If it keeps happening, treat it as a leak: get heap and RSS trends from `/metrics` before restarting, and file a bug.
-4. There is no swap by default. Adding a 1 GB swapfile is a reasonable safety net on t3.small.
+4. user_data creates a 1 GB swapfile (`swapon --show`). If memory is still tight, move to a larger instance type.
 
 ## disk-full
 
@@ -90,7 +90,7 @@ docker compose logs --tail 100 app        # (also in CloudWatch Logs: /<project>
 1. **System check (AWS side):** EC2 moves the instance to healthy hardware on its own. The ID, private IP, EIP and EBS volumes stay the same. Watch the instance in the console. The app comes back through Docker restart policies.
 2. **Instance check (OS side):** the alarm reboots the instance. If it keeps failing:
    - EC2 console → *Monitor and troubleshoot* → **Get system log** / **Get instance screenshot** (kernel panic, full disk, fstab errors).
-   - Common causes: memory exhausted with no swap, full root disk, a broken network config after an update.
+   - Common causes: memory exhausted (even with the 1 GB swapfile), full root disk, a broken network config after an update.
 3. If the instance cannot be saved: `terraform apply -replace=aws_instance.app`, then `restore.sh --from-host <old-hostname> latest` on the new instance.
 
 ## backup-failure

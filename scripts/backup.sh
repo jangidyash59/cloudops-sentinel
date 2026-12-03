@@ -105,4 +105,5 @@ aws s3 cp "$WORK/$NAME.tar.gz.sha256" "$DEST/$NAME.tar.gz.sha256" --sse AES256 -
 log INFO "uploaded to $DEST/$NAME.tar.gz"
 
 put_metric BackupSuccess 1 Count
-put_metric BackupSizeBytes "$SIZE" Bytes
+# Size is informational only; skipped on the Free Tier to stay within 10 custom metrics.
+[[ "${FREE_TIER:-false}" == "true" ]] || put_metric BackupSizeBytes "$SIZE" Bytes

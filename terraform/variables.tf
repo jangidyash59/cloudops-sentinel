@@ -55,10 +55,20 @@ variable "public_subnet_cidr" {
   default     = "10.20.1.0/24"
 }
 
+variable "free_tier" {
+  description = <<-EOT
+    Keep every resource inside the AWS Always Free / Free Tier limits: no composite alarm,
+    at most 10 custom metrics, no detailed monitoring, no flow logs, smaller containers + swap.
+    Set false for the full feature set (costs roughly $1/day).
+  EOT
+  type        = bool
+  default     = true
+}
+
 variable "instance_type" {
-  description = "EC2 instance type. t3.small (2 GiB) comfortably runs the app, Grafana and the CloudWatch agent."
+  description = "EC2 instance type. t3.micro (1 GiB, Free Tier eligible) runs everything with free_tier = true; use t3.small for the full set."
   type        = string
-  default     = "t3.small"
+  default     = "t3.micro"
 }
 
 variable "root_volume_size" {
@@ -80,9 +90,9 @@ variable "enable_ssh" {
 }
 
 variable "detailed_monitoring" {
-  description = "Enable 1-minute EC2 metrics (small extra cost) so alarms react within minutes."
+  description = "Enable 1-minute EC2 metrics (paid, not in the Free Tier) so alarms react within minutes."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "enable_chaos" {
@@ -92,9 +102,9 @@ variable "enable_chaos" {
 }
 
 variable "enable_flow_logs" {
-  description = "Capture rejected VPC traffic to CloudWatch Logs for network troubleshooting."
+  description = "Capture rejected VPC traffic to CloudWatch Logs for network troubleshooting (log ingestion is billed)."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "log_retention_days" {
@@ -137,4 +147,10 @@ variable "latency_alarm_threshold_ms" {
   description = "Average health-check response time (ms) that triggers the latency alarm."
   type        = number
   default     = 1000
+}
+
+variable "monthly_budget_usd" {
+  description = "AWS Budgets cost alert: emails alert_email when actual or forecast spend passes this amount. 0 disables it (e.g. in sandboxes that block the Budgets API)."
+  type        = number
+  default     = 1
 }

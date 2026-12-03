@@ -8,7 +8,7 @@
   ],
   "timezone": "utc",
   "editable": false,
-  "refresh": "1m",
+  "refresh": "",
   "time": {
     "from": "now-3h",
     "to": "now"

@@ -46,6 +46,7 @@ resource "aws_instance" "app" {
     metric_namespace = local.metric_namespace
     grafana_param    = aws_ssm_parameter.grafana_admin_password.name
     enable_chaos     = var.enable_chaos
+    free_tier        = var.free_tier
   })
 
   tags = { Name = "${local.name}-app" }

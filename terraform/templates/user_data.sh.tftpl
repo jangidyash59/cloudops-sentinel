@@ -7,6 +7,12 @@ exec > >(tee -a /var/log/cloudops-sentinel-bootstrap.log) 2>&1
 export DEBIAN_FRONTEND=noninteractive
 SENTINEL_HOME=/opt/cloudops-sentinel
 
+# 1 GiB swap: a safety net so a t3.micro (1 GiB RAM) survives package installs and memory spikes.
+if [ ! -f /swapfile ]; then
+  fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
 apt-get update -y
 apt-get install -y docker.io docker-compose-v2 unzip curl jq python3 cron logrotate
 systemctl enable --now docker cron
@@ -36,6 +42,7 @@ LOG_GROUP_PREFIX=${log_group_prefix}
 METRIC_NAMESPACE=${metric_namespace}
 GRAFANA_PASSWORD_PARAM=${grafana_param}
 ENABLE_CHAOS=${enable_chaos}
+FREE_TIER=${free_tier}
 ENV
 chmod 640 "$SENTINEL_HOME/sentinel.env"
 
