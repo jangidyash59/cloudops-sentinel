@@ -24,10 +24,18 @@ jobs:
       - run: shellcheck -S warning scripts/*.sh
       - run: python3 -m json.tool monitoring/grafana/dashboards/cloudops-sentinel.json > /dev/null
       - run: python3 -m json.tool monitoring/cloudwatch-agent.json > /dev/null
+      - run: python3 -m json.tool monitoring/cloudwatch-agent.free.json > /dev/null
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -r app/requirements.txt && ./scripts/demo_local.sh
+
+  docker-demos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/demo_docker.sh    # failure injection + self-healing on real containers
+      - run: ./scripts/demo_backup.sh    # SHA-256-verified backup, tamper check, restore
 
   terraform:
     runs-on: ubuntu-latest

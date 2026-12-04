@@ -10,6 +10,7 @@ alert_email = "you@example.com"
 
 # Free Tier (default). Set free_tier = false and instance_type = "t3.small" for the full set (~$1/day).
 free_tier          = true
+# enable_composite_alarm = true # add only the composite SERVICE-DOWN alarm (~$0.50/month) to Free Tier mode
 instance_type      = "t3.micro"
 enable_chaos       = true
 monthly_budget_usd = 1 # 0 in a training sandbox that blocks AWS Budgets

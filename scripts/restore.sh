@@ -81,7 +81,8 @@ if [[ -d "$DATA_DIR" ]]; then
 fi
 mkdir -p "$DATA_DIR"
 cp -a "$EXTRACTED/data/." "$DATA_DIR/"
-chown -R 10001:10001 "$DATA_DIR"
+# The app container runs as UID 10001 on the instance (restore runs as root there).
+[[ $EUID -eq 0 ]] && chown -R "${APP_UID:-10001}:${APP_UID:-10001}" "$DATA_DIR"
 python3 "$INCIDENT_CLI" action --id "$IID" --text "Data restored from s3 backup $FILE"
 docker compose -f "$COMPOSE_FILE" up -d app
 

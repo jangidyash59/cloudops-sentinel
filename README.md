@@ -13,7 +13,7 @@ The application is kept simple on purpose. The point of the project is running A
 | Backend | Python, FastAPI | Demo app with deep health checks and failure injection |
 | Containers | Docker, Docker Compose | Runs the app and Grafana |
 | Monitoring | CloudWatch (metrics, agent, logs, alarms, dashboard), SNS | Metrics, logs, alerting, EC2 auto-recovery |
-| Dashboard | Grafana 11 | Visual system overview, backed by CloudWatch |
+| Dashboard | Grafana 11 (19 panels) | Visual system overview, backed by CloudWatch |
 | Automation | Bash, Python | Health checks, self-healing, incident logging, backup and restore |
 | IaC | Terraform | Provisions all of the above |
 
@@ -80,17 +80,20 @@ cloudops-sentinel/
 │   └── templates/user_data.sh.tftpl
 ├── monitoring/
 │   ├── cloudwatch-agent.json   memory, disk, swap metrics + log shipping
-│   └── grafana/                data source + dashboard (provisioned as code)
+│   └── grafana/                data source + 19-panel dashboard (provisioned as code)
 ├── scripts/
 │   ├── health_check.sh         health check + auto-remediation (cron, every minute)
 │   ├── incident.py             incident lifecycle CLI + reports
 │   ├── backup.sh / restore.sh  S3 backup and verified restore
 │   ├── simulate_failure.sh     failure injection for demos
+│   ├── demo_docker.sh          failure-injection demo on Docker (CI-checked)
+│   ├── demo_backup.sh          backup -> tamper check -> restore demo on Docker (CI-checked)
+│   ├── demo_local.sh           same self-healing loop without Docker
 │   ├── install.sh              on-instance install / redeploy (idempotent)
 │   └── deploy.sh               ship a release from your laptop over SSM
 ├── docs/                       architecture, runbooks, post-incident template
 ├── docker-compose.yml          production stack (app + Grafana)
-└── docker-compose.local.yml    local development
+└── docker-compose.local.yml    local development and the Docker demos (+ optional Grafana)
 ```
 
 ---
@@ -221,13 +224,56 @@ incident.py report --days 7
 
 ```bash
 make test          # unit tests (venv in .venv)
+make lint          # shell syntax, shellcheck, JSON validation
+make tf-test       # terraform test with a mocked AWS provider: free vs full mode, runbook links
 make run-local     # uvicorn on :8000 with chaos enabled
-make demo-local    # end-to-end self-healing demo, no Docker or AWS needed
+make demo-docker   # failure injection + self-healing on Docker (~30 s)
+make demo-backup   # SHA-256-verified backup, tamper check, restore on Docker (~10 s)
+make grafana-local # Grafana on :3000 with the 19-panel dashboard (panels show "No data" without AWS)
+make demo-local    # self-healing demo without Docker (uvicorn process)
 ```
 
-`make demo-local` runs the real `health_check.sh` against a local uvicorn process. It injects a hang, then shows detection, the restart, recovery, and a generated incident report.
+**`make demo-docker`** builds the app image, runs it with Docker Compose, and drives the real `health_check.sh` in
+its production mode (`docker compose restart` / `up -d`), with only the CloudWatch push turned off:
 
-With Docker: `docker compose -f docker-compose.local.yml up --build`.
+| Scenario | Injected with | Outcome checked |
+|---|---|---|
+| crash | `POST /chaos/crash` (`os._exit`) | Docker restart policy brings it back, no incident needed |
+| hang | `POST /chaos/unhealthy` | 2 failed checks -> **high** incident -> container restarted -> resolved with MTTR |
+| stop | `docker compose stop app` | "container not running" -> `docker compose up -d app` -> resolved |
+| latency | `POST /chaos/latency?ms=2500` | **medium** latency incident, resolved after reset |
+| restart loop | hang again after every restart | 3 restarts in 30 min use up the budget -> incident **escalated to critical**, no 4th restart |
+| operator fix | `POST /chaos/reset` | checker resolves the incident; `incident.py report` prints MTTR |
+
+**`make demo-backup`** runs the real `backup.sh` and `restore.sh` against the container: it writes data, backs it
+up (SQLite online snapshot + incident log + config -> `tar.gz` + `.sha256`), deletes the data, shows that a corrupted
+archive is **refused** (checksum mismatch), then restores the latest backup and checks that every row is back. The
+`aws` CLI is the one stand-in: a shim maps `aws s3 cp/ls` to a local folder, so no AWS account is needed. On EC2 the
+same scripts write to the encrypted S3 bucket.
+
+Both demos exit non-zero if any expected outcome is missing, and CI runs them on every push.
+
+## Verify it yourself (5 minutes, no AWS account)
+
+```bash
+make tf-init && make tf-test   # 2 runs pass: Free Tier mode (47 resources) and full mode (53 resources)
+make test lint                 # 12 app tests, shell + JSON checks
+make demo-docker               # ends with 7 PASS lines
+make demo-backup               # ends with 5 PASS lines
+make grafana-local             # open http://localhost:3000/d/cloudops-sentinel
+```
+
+| Area | Where to look |
+|---|---|
+| ~50 AWS resources: VPC, subnet, IGW, routes, security group + per-port rules, least-privilege IAM role (scoped inline policy + instance profile), encrypted S3, EC2, SSM, SNS, alarms | `terraform/*.tf` |
+| Free Tier mode checked by `terraform test` | `terraform/tests/free_tier.tftest.hcl` |
+| CloudWatch agent, log metric filters | `monitoring/cloudwatch-agent*.json`, `terraform/cloudwatch.tf` |
+| 10 metric alarms + composite `SERVICE-DOWN`, SNS, EC2 auto-recover / reboot | `terraform/cloudwatch.tf` |
+| 19-panel Grafana dashboard | `monitoring/grafana/dashboards/cloudops-sentinel.json` |
+| Per-minute health checks, restart budget, escalation | `scripts/health_check.sh`, cron written by `scripts/install.sh` |
+| Incident log + MTTR reports | `scripts/incident.py` |
+| Backup / restore with SHA-256 | `scripts/backup.sh`, `scripts/restore.sh` |
+| A runbook for every alarm, RCA template | `docs/runbooks.md`, `docs/incident-template.md` |
 
 ---
 
@@ -250,7 +296,7 @@ With Docker: `docker compose -f docker-compose.local.yml up --build`.
 |---|---|---|
 | EC2 | `t3.micro`, basic 5-minute monitoring, 1 GiB swap | Free Tier eligible instance type |
 | EBS | 20 GB gp3 | 30 GB |
-| CloudWatch alarms | 10 metric alarms, no composite alarm | 10 alarms |
+| CloudWatch alarms | 10 metric alarms; composite alarm only with `enable_composite_alarm = true` (~$0.50/month) | 10 alarms |
 | Custom metrics | exactly 10 (slim agent config, 2 log filters dropped, no `BackupSizeBytes`) | 10 metrics |
 | CloudWatch Logs | 14-day retention, no VPC flow logs | 5 GB ingestion |
 | Dashboards | 1 CloudWatch dashboard; Grafana auto-refresh off | 3 dashboards |

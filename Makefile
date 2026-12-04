@@ -3,7 +3,7 @@ VENV  := .venv
 PY    := $(VENV)/bin/python
 TF    := terraform -chdir=terraform
 
-.PHONY: help venv test lint run-local demo-local tf-init tf-test tf-plan tf-apply tf-destroy deploy fmt clean
+.PHONY: help venv test lint run-local demo-local demo-docker demo-backup grafana-local tf-init tf-test tf-plan tf-apply tf-destroy deploy fmt clean
 
 help:          ## Show targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -33,6 +33,16 @@ run-local: venv  ## Run the app on :8000 with chaos enabled
 
 demo-local: venv  ## End-to-end self-healing demo without Docker/AWS
 	./scripts/demo_local.sh
+
+demo-docker:   ## Failure-injection demo on Docker: crash, hang, stop, latency, restart budget, MTTR
+	./scripts/demo_docker.sh
+
+demo-backup:   ## Backup -> tamper check -> restore demo on Docker (SHA-256 verified)
+	./scripts/demo_backup.sh
+
+grafana-local: ## Grafana with the 19-panel dashboard on :3000 (no AWS data locally)
+	docker compose -f docker-compose.local.yml --profile grafana up -d grafana
+	@echo "Grafana: http://localhost:3000/d/cloudops-sentinel  (stop: docker compose -f docker-compose.local.yml --profile grafana down)"
 
 fmt:           ## terraform fmt
 	$(TF) fmt -recursive
