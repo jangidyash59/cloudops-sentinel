@@ -223,7 +223,7 @@ resource "aws_cloudwatch_metric_alarm" "app_errors" {
 
 resource "aws_cloudwatch_metric_alarm" "critical_incident" {
   alarm_name          = "${local.name}-critical-incident"
-  alarm_description   = "Automation opened or escalated a critical incident (auto-remediation failed or suppressed)."
+  alarm_description   = "Automation opened or escalated a critical incident (auto-remediation failed or suppressed) - see docs/runbooks.md#critical-incident"
   namespace           = local.metric_namespace
   metric_name         = aws_cloudwatch_log_metric_filter.critical_incidents.metric_transformation[0].name
   statistic           = "Sum"
@@ -252,11 +252,12 @@ resource "aws_cloudwatch_metric_alarm" "backup_failed" {
 }
 
 # Single "is the service up?" signal for paging: app down OR host-level failure.
-# Composite alarms are billed ($0.50/month) and not in the Free Tier, so free_tier skips it.
+# Composite alarms are billed ($0.50/month) and not in the Free Tier, so free_tier skips it
+# unless enable_composite_alarm = true.
 resource "aws_cloudwatch_composite_alarm" "service_down" {
-  count             = var.free_tier ? 0 : 1
+  count             = local.composite_alarm ? 1 : 0
   alarm_name        = "${local.name}-SERVICE-DOWN"
-  alarm_description = "Customer-facing outage: application unhealthy or instance failing status checks."
+  alarm_description = "Customer-facing outage: application unhealthy or instance failing status checks - see docs/runbooks.md#app-down"
   alarm_rule = join(" OR ", [
     "ALARM(\"${aws_cloudwatch_metric_alarm.app_unhealthy.alarm_name}\")",
     "ALARM(\"${aws_cloudwatch_metric_alarm.system_status.alarm_name}\")",

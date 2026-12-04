@@ -65,6 +65,16 @@ variable "free_tier" {
   default     = true
 }
 
+variable "enable_composite_alarm" {
+  description = <<-EOT
+    Create the composite SERVICE-DOWN alarm. null (default) follows the mode: off when free_tier = true,
+    on when false. Set true to add only this alarm to a Free Tier deployment (about $0.50/month; on the
+    AWS Free plan it is paid from the sign-up credits).
+  EOT
+  type        = bool
+  default     = null
+}
+
 variable "instance_type" {
   description = "EC2 instance type. t3.micro (1 GiB, Free Tier eligible) runs everything with free_tier = true; use t3.small for the full set."
   type        = string

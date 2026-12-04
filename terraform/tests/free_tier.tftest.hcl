@@ -44,6 +44,23 @@ variables {
   alert_email = "alerts@example.com"
 }
 
+run "free_tier_with_composite_alarm" {
+  command = apply # mocked provider: nothing is created
+
+  variables {
+    enable_composite_alarm = true
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_composite_alarm.service_down) == 1
+    error_message = "enable_composite_alarm = true must add the composite alarm in Free Tier mode."
+  }
+  assert {
+    condition     = aws_instance.app.instance_type == "t3.micro" && length(aws_flow_log.vpc) == 0
+    error_message = "Adding the composite alarm must not turn on any other paid feature."
+  }
+}
+
 run "free_tier_defaults" {
   command = apply # mocked provider: nothing is created
 
@@ -91,5 +108,20 @@ run "full_feature_set" {
   assert {
     condition     = length(aws_budgets_budget.monthly) == 0
     error_message = "monthly_budget_usd = 0 must skip the budget."
+  }
+  assert {
+    condition = alltrue([for d in concat(aws_cloudwatch_composite_alarm.service_down[*].alarm_description, [
+      aws_cloudwatch_metric_alarm.cpu_high.alarm_description,
+      aws_cloudwatch_metric_alarm.memory_high.alarm_description,
+      aws_cloudwatch_metric_alarm.disk_high.alarm_description,
+      aws_cloudwatch_metric_alarm.system_status.alarm_description,
+      aws_cloudwatch_metric_alarm.instance_status.alarm_description,
+      aws_cloudwatch_metric_alarm.app_unhealthy.alarm_description,
+      aws_cloudwatch_metric_alarm.app_latency.alarm_description,
+      aws_cloudwatch_metric_alarm.app_errors.alarm_description,
+      aws_cloudwatch_metric_alarm.critical_incident.alarm_description,
+      aws_cloudwatch_metric_alarm.backup_failed.alarm_description,
+    ]) : strcontains(d, "docs/runbooks.md#")])
+    error_message = "Every alarm (10 metric + composite) must link to its runbook."
   }
 }

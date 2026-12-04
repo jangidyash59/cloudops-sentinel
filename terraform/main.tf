@@ -11,6 +11,9 @@ locals {
   # 1-minute alarm periods need detailed monitoring for AWS/EC2 metrics.
   ec2_period = var.detailed_monitoring ? 60 : 300
 
+  # The composite alarm is billed, so Free Tier mode leaves it out unless asked for explicitly.
+  composite_alarm = var.enable_composite_alarm == null ? !var.free_tier : var.enable_composite_alarm
+
   tags = {
     Project     = var.project_name
     Environment = var.environment

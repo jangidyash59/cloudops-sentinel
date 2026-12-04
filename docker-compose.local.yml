@@ -1,16 +1,41 @@
 # Local development: app only, chaos enabled, plain Docker logging.
 #   docker compose -f docker-compose.local.yml up --build
+#   docker compose -f docker-compose.local.yml --profile grafana up --build   # + Grafana with the dashboard
+#
+# Paths, port and runtime user can be overridden from the environment; scripts/demo_docker.sh
+# uses that to run the failure-injection demo in a throwaway directory.
 services:
   app:
     build: ./app
+    image: cloudops-sentinel-app:local
+    # Run as the host user so bind-mounted data stays writable (the image default is UID 10001).
+    user: "${LOCAL_UID:-10001}:${LOCAL_GID:-10001}"
     ports:
-      - "8000:8000"
+      - "${LOCAL_PORT:-8000}:8000"
     environment:
       ENABLE_CHAOS: "true"
+      APP_VERSION: ${APP_VERSION:-local}
       DATA_DIR: /data
       INCIDENT_LOG: /incidents/incidents.jsonl
     volumes:
-      - ./.local/data:/data
-      - ./.local/logs:/incidents:ro
-    restart: unless-stopped
+      - ${LOCAL_DATA_DIR:-./.local/data}:/data
+      - ${LOCAL_LOG_DIR:-./.local/logs}:/incidents:ro
+    restart: unless-stopped      # Docker-level self-healing for crashes
     init: true
+
+  # Optional: Grafana with the provisioned 19-panel dashboard. Without AWS credentials the
+  # CloudWatch panels show "No data", but the layout and queries are the real ones.
+  grafana:
+    profiles: ["grafana"]
+    image: grafana/grafana-oss:11.2.0
+    ports:
+      - "${LOCAL_GRAFANA_PORT:-3000}:3000"
+    environment:
+      AWS_REGION: ${AWS_REGION:-ap-south-1}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/cloudops-sentinel.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro

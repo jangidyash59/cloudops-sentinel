@@ -1,6 +1,20 @@
 # Runbooks
 
-Every CloudWatch alarm description links here. Run commands on the instance through an SSM session (`aws ssm start-session --target <instance-id>`, then `sudo -i`) unless noted otherwise.
+Every CloudWatch alarm description links here:
+
+| Alarm | Runbook |
+|---|---|
+| `*-SERVICE-DOWN` (composite), `*-app-unhealthy` | [app-down](#app-down) |
+| `*-app-latency-high` | [high-latency](#high-latency) |
+| `*-app-errors` | [error-spike](#error-spike) |
+| `*-critical-incident` | [critical-incident](#critical-incident) |
+| `*-cpu-high` | [high-cpu](#high-cpu) |
+| `*-memory-high` | [high-memory](#high-memory) |
+| `*-disk-high` | [disk-full](#disk-full) |
+| `*-system-status-failed`, `*-instance-status-failed` | [status-check-failed](#status-check-failed) |
+| `*-backup-missing` | [backup-failure](#backup-failure) |
+
+For incidents handled by a human, write a post-incident review (RCA) with [incident-template.md](incident-template.md). Run commands on the instance through an SSM session (`aws ssm start-session --target <instance-id>`, then `sudo -i`) unless noted otherwise.
 
 Paths you will use often:
 
@@ -82,6 +96,23 @@ docker compose logs --tail 100 app        # (also in CloudWatch Logs: /<project>
 2. Usual causes: Docker images or build cache (`docker system df`), journal (`journalctl --disk-usage`), app data growth.
 3. Safe cleanup: `docker image prune -af`, `docker builder prune -af`, `journalctl --vacuum-size=200M`.
 4. Expand the volume with no downtime: raise `root_volume_size` in Terraform and apply. Then on the instance: `growpart /dev/nvme0n1 1 && resize2fs /dev/nvme0n1p1`.
+
+## critical-incident
+
+**Alarm:** `*-critical-incident`. Automation opened or escalated a **critical** incident: it tried to fix the problem and gave up, so a human now owns it. Most often the restart budget ran out (3 restarts in 30 minutes) or disk cleanup could not get usage below the threshold.
+
+1. **Find the incident and read its timeline:**
+   ```bash
+   python3 scripts/incident.py list --status open
+   python3 scripts/incident.py show INC-...      # opened -> action(s) -> ESCALATED, with the reason
+   ```
+2. **Do not just restart again.** The budget stops restart loops on purpose. Find the root cause first:
+   - `app_down`: `docker compose logs --tail 200 app`, `curl -s localhost/health | jq .`, then follow [app-down](#app-down). A bad release is the usual cause: roll back.
+   - `disk_pressure`: follow [disk-full](#disk-full); the volume may need to grow.
+   - `memory_pressure`: follow [high-memory](#high-memory).
+3. **Fix, then let the checker confirm.** Once `/health` returns 200, the next `health_check.sh` run (within a minute) resolves the incident on its own and re-arms the budget. Otherwise resolve it by hand:
+   `python3 scripts/incident.py resolve --id INC-... --resolution "<root cause and fix>"`
+4. **Write the RCA** with [incident-template.md](incident-template.md): every critical incident gets a post-incident review.
 
 ## status-check-failed
 
